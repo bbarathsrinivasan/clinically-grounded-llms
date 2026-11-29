@@ -1,0 +1,283 @@
+{
+  "representation": "all",
+  "provenance": null,
+  "train_n": 822,
+  "val_n": 104,
+  "majority": {
+    "accuracy": 0.4807692307692308,
+    "macro_f1": 0.16233766233766234,
+    "balanced_accuracy": 0.25,
+    "mae": 0.7115384615384616,
+    "severe_n": 4,
+    "severe_recall": 0.0,
+    "severe_recall_window_wilson95": [
+      0.0,
+      0.4898908403969213
+    ],
+    "critical_miss": 1.0,
+    "critical_miss_window_wilson95": [
+      0.5101091596030786,
+      0.9999999999999999
+    ],
+    "severe_fpr": 0.0,
+    "confusion_matrix": [
+      [
+        50,
+        0,
+        0,
+        0
+      ],
+      [
+        38,
+        0,
+        0,
+        0
+      ],
+      [
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        4,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "variants": [
+    {
+      "class_weight": null,
+      "cost_weight": 0,
+      "accuracy": 0.4807692307692308,
+      "macro_f1": 0.16233766233766234,
+      "balanced_accuracy": 0.25,
+      "mae": 0.7115384615384616,
+      "severe_n": 4,
+      "severe_recall": 0.0,
+      "severe_recall_window_wilson95": [
+        0.0,
+        0.4898908403969213
+      ],
+      "critical_miss": 1.0,
+      "critical_miss_window_wilson95": [
+        0.5101091596030786,
+        0.9999999999999999
+      ],
+      "severe_fpr": 0.0,
+      "confusion_matrix": [
+        [
+          50,
+          0,
+          0,
+          0
+        ],
+        [
+          38,
+          0,
+          0,
+          0
+        ],
+        [
+          12,
+          0,
+          0,
+          0
+        ],
+        [
+          4,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class_weight": null,
+      "cost_weight": 2,
+      "accuracy": 0.5288461538461539,
+      "macro_f1": 0.28125,
+      "balanced_accuracy": 0.30657894736842106,
+      "mae": 0.5961538461538461,
+      "severe_n": 4,
+      "severe_recall": 0.0,
+      "severe_recall_window_wilson95": [
+        0.0,
+        0.4898908403969213
+      ],
+      "critical_miss": 1.0,
+      "critical_miss_window_wilson95": [
+        0.5101091596030786,
+        0.9999999999999999
+      ],
+      "severe_fpr": 0.0,
+      "confusion_matrix": [
+        [
+          35,
+          15,
+          0,
+          0
+        ],
+        [
+          18,
+          20,
+          0,
+          0
+        ],
+        [
+          7,
+          5,
+          0,
+          0
+        ],
+        [
+          2,
+          2,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class_weight": "balanced",
+      "cost_weight": 0,
+      "accuracy": 0.3076923076923077,
+      "macro_f1": 0.2678598756575801,
+      "balanced_accuracy": 0.34460526315789475,
+      "mae": 1.1153846153846154,
+      "severe_n": 4,
+      "severe_recall": 0.5,
+      "severe_recall_window_wilson95": [
+        0.15003898774401986,
+        0.8499610122559802
+      ],
+      "critical_miss": 0.25,
+      "critical_miss_window_wilson95": [
+        0.04558726029536886,
+        0.6993581599030918
+      ],
+      "severe_fpr": 0.18,
+      "confusion_matrix": [
+        [
+          13,
+          12,
+          18,
+          7
+        ],
+        [
+          9,
+          14,
+          7,
+          8
+        ],
+        [
+          2,
+          4,
+          3,
+          3
+        ],
+        [
+          1,
+          0,
+          1,
+          2
+        ]
+      ]
+    },
+    {
+      "class_weight": "balanced",
+      "cost_weight": 2,
+      "accuracy": 0.11538461538461539,
+      "macro_f1": 0.05172413793103448,
+      "balanced_accuracy": 0.25,
+      "mae": 1.3653846153846154,
+      "severe_n": 4,
+      "severe_recall": 0.0,
+      "severe_recall_window_wilson95": [
+        0.0,
+        0.4898908403969213
+      ],
+      "critical_miss": 0.0,
+      "critical_miss_window_wilson95": [
+        0.0,
+        0.4898908403969213
+      ],
+      "severe_fpr": 0.0,
+      "confusion_matrix": [
+        [
+          0,
+          0,
+          50,
+          0
+        ],
+        [
+          0,
+          0,
+          38,
+          0
+        ],
+        [
+          0,
+          0,
+          12,
+          0
+        ],
+        [
+          0,
+          0,
+          4,
+          0
+        ]
+      ]
+    }
+  ],
+  "selected": {
+    "class_weight": null,
+    "cost_weight": 2,
+    "accuracy": 0.5288461538461539,
+    "macro_f1": 0.28125,
+    "balanced_accuracy": 0.30657894736842106,
+    "mae": 0.5961538461538461,
+    "severe_n": 4,
+    "severe_recall": 0.0,
+    "severe_recall_window_wilson95": [
+      0.0,
+      0.4898908403969213
+    ],
+    "critical_miss": 1.0,
+    "critical_miss_window_wilson95": [
+      0.5101091596030786,
+      0.9999999999999999
+    ],
+    "severe_fpr": 0.0,
+    "confusion_matrix": [
+      [
+        35,
+        15,
+        0,
+        0
+      ],
+      [
+        18,
+        20,
+        0,
+        0
+      ],
+      [
+        7,
+        5,
+        0,
+        0
+      ],
+      [
+        2,
+        2,
+        0,
+        0
+      ]
+    ]
+  },
+  "limitations": "Validation model selection only; Wilson intervals assume independent windows and are descriptive, not participant-cluster-adjusted. Scores not calibrated clinical probabilities. Cache provenance/label blindness must be verified independently."
+}

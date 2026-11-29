@@ -76,7 +76,10 @@ def validate(text, ctx):
 def reason(sheet, summary, generate):
     """generate(prompt) is injectable. Backend failures propagate; malformed output abstains."""
     ctx = context(sheet, summary)
-    raw = generate(prompt(ctx))
+    return validate_result(generate(prompt(ctx)), ctx)
+
+
+def validate_result(raw, ctx):
     try:
         obj = validate(raw, ctx); valid = True
     except (ValueError, TypeError, KeyError):
@@ -92,10 +95,14 @@ def reason(sheet, summary, generate):
 class HFReasoner:
     """Configurable zero-shot text generation. Verify model class/template in GPU environment."""
     def __init__(self, model, model_class='AutoModelForCausalLM', chat_format='text',
-                 quantize=False, max_input=16384, max_new=384, adapter=None):
+                 quantize=False, max_input=16384, max_new=384, adapter=None, disable_thinking=False):
         import torch, transformers
         self.torch = torch; self.chat_format = chat_format; self.max_input = max_input; self.max_new = max_new
         self.tokenizer = transformers.AutoTokenizer.from_pretrained(model)
+        self.disable_thinking = disable_thinking
+        self.tokenizer.padding_side = "left"
+        if self.tokenizer.pad_token_id is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
         kwargs = {'device_map': 'auto', 'torch_dtype': 'auto'}
         if quantize:
             if not torch.cuda.is_available(): raise RuntimeError('4-bit mode requires CUDA')
@@ -107,14 +114,18 @@ class HFReasoner:
         self.model.eval()
 
     def __call__(self, text):
-        # One user message also works with templates that disallow system roles.
-        content = [{'type': 'text', 'text': text}] if self.chat_format == 'blocks' else text
-        rendered = self.tokenizer.apply_chat_template([{'role':'user','content':content}], tokenize=False, add_generation_prompt=True)
-        inputs = self.tokenizer(rendered, return_tensors='pt', add_special_tokens=False)
+        return self.generate_batch([text])[0]
+
+    def generate_batch(self, texts):
+        rendered = []
+        for text in texts:
+            content = [{'type': 'text', 'text': text}] if self.chat_format == 'blocks' else text
+            options = {'enable_thinking': False} if self.disable_thinking else {}
+            rendered.append(self.tokenizer.apply_chat_template([{'role':'user','content':content}], tokenize=False, add_generation_prompt=True, **options))
+        inputs = self.tokenizer(rendered, padding=True, return_tensors='pt', add_special_tokens=False)
         n = inputs['input_ids'].shape[1]
         if n > self.max_input: raise ValueError('Reasoning input exceeds configured limit; no silent truncation')
         inputs = {k:v.to(self.model.device) for k,v in inputs.items()}
-        pad = self.tokenizer.pad_token_id if self.tokenizer.pad_token_id is not None else self.tokenizer.eos_token_id
         with self.torch.inference_mode():
-            out = self.model.generate(**inputs, do_sample=False, max_new_tokens=self.max_new, pad_token_id=pad)
-        return self.tokenizer.decode(out[0,n:], skip_special_tokens=True).strip()
+            out = self.model.generate(**inputs, do_sample=False, max_new_tokens=self.max_new, pad_token_id=self.tokenizer.pad_token_id, use_cache=True)
+        return [s.strip() for s in self.tokenizer.batch_decode(out[:,n:], skip_special_tokens=True)]

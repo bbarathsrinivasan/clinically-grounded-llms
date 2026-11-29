@@ -23,7 +23,7 @@ if os.getenv('REASONER_MODEL'):
     @st.cache_resource
     def load_reasoner():
         from reasoning import HFReasoner
-        return HFReasoner(os.environ['REASONER_MODEL'], model_class=os.getenv('REASONER_MODEL_CLASS','AutoModelForCausalLM'), chat_format=os.getenv('REASONER_CHAT_FORMAT','text'), quantize=os.getenv('REASONER_QUANTIZE')=='1')
+        return HFReasoner(os.environ['REASONER_MODEL'], model_class=os.getenv('REASONER_MODEL_CLASS','AutoModelForCausalLM'), chat_format=os.getenv('REASONER_CHAT_FORMAT','text'), quantize=os.getenv('REASONER_QUANTIZE')=='1', disable_thinking=os.environ['REASONER_MODEL'].startswith('Qwen/Qwen3-'))
     if st.button('Run reasoning LLM on fictional example'):
         try:
             assessment=reasoning_assessment(sheet,summary,load_reasoner())

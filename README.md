@@ -165,3 +165,5 @@ streamlit run app.py
 ```
 
 Click the reasoning button to run the LLM on the built-in fictional template summary. The live Gemma 4 summarizer is not wired to this demo, and the app does not show unvalidated risk scores. No real participant data collection or clinical deployment. The UI and GPU backend are untested in this environment.
+
+For the deadline-oriented workflow, see [ONE_DAY.md](ONE_DAY.md).
