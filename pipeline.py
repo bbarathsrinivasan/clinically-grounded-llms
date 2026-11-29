@@ -12,3 +12,10 @@ def research_predict(sheet,summary,artifact):
     r=compose(sheet,summary)
     p=int(predict(artifact['model'],[summary],artifact['cost_weight'])[0])
     return {**r,'research_prediction':CLASSES[p],'research_only':True}
+
+
+def reasoning_assessment(sheet, summary, generate):
+    """Research assessment; prediction stays separate from user-facing guidance."""
+    from reasoning import reason
+    result=reason(sheet,summary,generate)
+    return {'summary':summary, **result}

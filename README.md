@@ -6,9 +6,12 @@ A research prototype for grounded behavioral summaries, experimental PHQ-4 distr
 
 ```
 28-day sensor window + original deterministic fact sheet
-       -> Gemma 4 base/SFT summarizer -> text-only research classifier
-       -> evidence-linked guidance (from source facts, not risk prediction)
+       -> Gemma 4 base/SFT summarizer (freeze)
+       -> reasoning LLM (summary + source facts) -> validated JSON
+          -> experimental risk band (offline only)
+          -> selected fact IDs, allowed wellness actions, limitations
        -> synthetic-only Streamlit demo -> local synthetic feedback
+Parallel baseline: text-only ML classifier + deterministic guidance
 ```
 
 The new Gemma 4 adapter, exact model architecture, tokenizer/chat template, prompt and training artifacts were not provided. The generic inference interface is implemented but has not been run on Gemma 4; configure it using the actual training code before generating research results. The v6 reference prompt is provided for comparison only, not assumed to match Gemma 4. The original exported fact sheets are used for research. `facts.demo_sheet` is a deliberately small illustrative 21/7 heuristic for **synthetic data only**, not a replacement for the team's fact-sheet algorithm. No original dataset, checkpoints, personal identifiers, caches or private data are included in this Git repository.
@@ -88,7 +91,7 @@ The CLI test flag never fits. Report macro-F1, balanced accuracy, ordinal MAE, c
 
 ## 5. Application, feedback and future learning
 
-`pipeline.compose` integrates summaries with facts and guidance; `pipeline.research_predict` supports offline classifier integration only. Use the existing SFT inference output for research when available. The demo uses synthetic data with deterministic text fallback so it can run without a checkpoint. For actual model integration, connect `Summarizer.generate` to the verified original fact builder, then call `compose`; do not silently substitute fictional data for a real inference result. The current demo does not accept real data or run live inference. `feedback.save_demo` stores consented synthetic ratings and categorical correction signals in local SQLite. It is not a real participant data collection system. Real collection requires institutional/ethics approval as applicable, security, consent, data retention/deletion, and reliable label provenance. Future GRPO can optimize predictive utility and source-faithfulness using a frozen classifier after independent validation; it is not implemented here.
+`pipeline.compose` integrates summaries with facts and guidance; `pipeline.research_predict` supports offline classifier integration only. Use the existing SFT inference output for research when available. The demo uses synthetic data with deterministic text fallback so it can run without a checkpoint. For actual model integration, connect `Summarizer.generate` to the verified original fact builder, then call `compose`; do not silently substitute fictional data for a real inference result. The current demo does not accept real data or run live inference. `feedback.save_demo` stores consented synthetic ratings and categorical correction signals in local SQLite. It is not a real participant data collection system. Real collection requires institutional/ethics approval as applicable, security, consent, data retention/deletion, and reliable label provenance. The revised plan instead optimizes the reasoning LLM directly against measured screening outcomes and independently validated grounding/safety criteria; the summarizer remains frozen. The ML classifier is a baseline, not a required reward model. GRPO training is not implemented here.
 
 ## 6. GitHub and EC2
 
@@ -119,3 +122,46 @@ python -m unittest discover -s tests -v
 ```
 
 Keep model, data and generated output paths local and out of version control. Follow sections 1–3 for experiments. Avoid exposing the demo publicly with research data.
+
+## 7. Reasoning LLM (revised architecture)
+
+`reasoning.py` builds a single label-blind prompt from a frozen summary and source fact statements (local fact IDs; no manifest labels or participant IDs), with permitted deterministic guidance options. The experimental LLM predicts a PHQ-4 distress band or abstains, selects evidence, selects optional guidance, and identifies all missing or unreliable evidence. The validator rejects nonexistent or duplicate IDs, missing limitations, non-abstain without evidence, unexpected fields and advice not linked to selected facts. Invalid output abstains, never silently becomes Minimal. User-facing evidence is rendered verbatim from source facts, and wellness text is drawn from the reviewed rule catalog rather than generated freely. This is deliberately constrained for the first prototype. Citation validity does **not** establish that the selected facts justify a PHQ-4 band. Audit statements/summary text for accidental label leakage. The LLM receives the source facts as well as a summary, so classification comparisons against text-only LR are system comparisons; use the all-facts LR baseline to reduce representation mismatch. Guidance quality and rationale relevance need separate blinded human review.
+
+### Run the first reasoning experiment (GPU)
+
+Set the actual **instruction-tuned** model identifier and correct architecture/chat settings from your training environment. The generic Transformers backend has not been executed on the new Gemma checkpoint. Use the original data only if the updated Gemma 4 summarizer used these same participant splits. If the model requires a processor, reasoning/thinking-token stripping or a different message schema, adapt `HFReasoner` and validate a smoke test before a full run. The summarizer and reasoner may share a base model family but they are separate policy roles; do not load the summarizer's SFT adapter into the reasoning policy by default.
+
+```bash
+export ARCHIVE=/absolute/path/to/medgemma_sft_handoff_v6.tar.gz
+export REASONER_MODEL=/absolute/path/to/instruction_tuned_base_model
+# Optional --quantize for CUDA, --model-class / --chat-format when necessary.
+python experiments/evaluate_reasoner.py --archive "$ARCHIVE" --template all \
+  --model "$REASONER_MODEL" --limit 5 --out runs/reasoner_smoke
+# Once smoke test passes, evaluate all 104 validation windows (old manifest).
+python experiments/evaluate_reasoner.py --archive "$ARCHIVE" --template all \
+  --model "$REASONER_MODEL" --out runs/reasoner_template_val
+# Reuse actual frozen Gemma 4 SFT cache; see section 2 for generation contract.
+python experiments/evaluate_reasoner.py --archive "$ARCHIVE" \
+  --summaries runs/sft_dev.jsonl --model "$REASONER_MODEL" --out runs/reasoner_sft_val
+# Compare to existing ML baselines.
+python classifier.py --archive "$ARCHIVE" --template all --out runs/ml_template
+python classifier.py --archive "$ARCHIVE" --summaries runs/sft_dev.jsonl --out runs/ml_sft
+```
+
+Use fresh output directories. The experiment saves research predictions and metrics without raw prompt text. The full validation reports include accuracy, macro-F1, balanced accuracy, ordinal MAE conditional on coverage, abstention/invalid rates, severe recall, critical miss, severe abstentions and severe false positives. Abstention is counted as incorrect for overall accuracy and recalls, with severe low-or-abstain reported separately. Wilson intervals are descriptive window-level estimates. No reasoner performance results have been fabricated; only the old archive input compatibility and CPU tests have been checked.
+
+After choosing a fixed protocol using the development set, use `--test --frozen-dev-report runs/reasoner_sft_val/report.json --summaries runs/sft_test.jsonl --out runs/reasoner_sft_test` plus the same `--archive`, `--model` and model options. A limited smoke run cannot unlock test evaluation. The report checks protocol equality (not weight identity; use immutable model paths/revisions and preserve matching manifests). Avoid test-driven changes. Keep these results private. The prior handoff test has only five Severe samples.
+
+### Future SFT and GRPO
+
+`reasoning_reward.py` provides a tested offline reward prototype: ordinal agreement with measured PHQ-4 bands, an asymmetric severe-to-low cost, and penalties for invalid JSON/citations and abstention. It is not a GRPO trainer. For future reasoning SFT, obtain reviewed structured outputs; never use gold severity as a prompt field. Start from an instruction model, SFT on training subjects only, then sample multiple reasoning completions from the resulting policy, use measured PHQ-4 labels for classification reward, and keep the fact-sheet generator and Gemma 4 summarizer frozen. Additional reward signals for appropriateness/faithfulness of evidence selection and guidance require independent reviewed targets or consented feedback. Do not equate PHQ-4 agreement with guidance quality. Compare ordinary vs safety-aware RL and report risk/coverage trade-offs, including whether the model exploits abstention. Do not optimize against the locked test. The numerical reward constants are illustrative and must be validated/pre-specified.
+
+### Optional live reasoning demo on fictional data only
+
+```bash
+export REASONER_MODEL=/absolute/path/to/instruction_tuned_base_model
+# Set REASONER_MODEL_CLASS, REASONER_CHAT_FORMAT, REASONER_QUANTIZE if required.
+streamlit run app.py
+```
+
+Click the reasoning button to run the LLM on the built-in fictional template summary. The live Gemma 4 summarizer is not wired to this demo, and the app does not show unvalidated risk scores. No real participant data collection or clinical deployment. The UI and GPU backend are untested in this environment.
