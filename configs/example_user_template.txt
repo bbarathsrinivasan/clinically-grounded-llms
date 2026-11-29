@@ -1,0 +1,7 @@
+Summarize only supported behavioral observations, including uncertainty. Do not infer diagnoses or causes. Return only the summary.
+
+RAW BEHAVIORAL DATA
+{{RAW_JSON}}
+
+DETERMINISTIC FACT SHEET
+{{FACT_JSON}}
