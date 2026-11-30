@@ -15,6 +15,7 @@ if [[ "$MODEL" == Qwen/Qwen3-* ]]; then opts+=(--disable-thinking); fi
 if [[ -n "${MODEL_CLASS:-}" ]]; then opts+=(--model-class "$MODEL_CLASS"); fi
 if [[ -n "${CHAT_FORMAT:-}" ]]; then opts+=(--chat-format "$CHAT_FORMAT"); fi
 if [[ -n "${LIMIT:-}" ]]; then opts+=(--limit "$LIMIT"); fi
+if [[ -n "${PROTOCOL:-}" ]]; then opts+=(--protocol "$PROTOCOL"); fi
 python experiments/evaluate_reasoner.py "${opts[@]}" --template all --out "$RUN_DIR/llm_template"
 python experiments/one_day_report.py "$RUN_DIR"
 if [[ -n "${SFT_CACHE:-}" ]]; then
