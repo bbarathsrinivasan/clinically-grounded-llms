@@ -223,6 +223,73 @@ Notes: selection is by validation macro-F1 (not safety). Non-selected `balanced,
 ### R02 · 2026-11-30 · Qwen3-14B smoke, protocol v1 (abstain), 5 validation cases
 EC2 g5.xlarge A10G; commit `668d18a`; NF4, batch 2, max_new 384, thinking off, greedy; `policy_sha256` 6857f0fe…. All 5 outputs valid bare JSON (no fences). Predictions: 4 abstain, 1 mild; coverage 0.20, invalid 0.00. Peak GPU memory 11,983 MiB. Download+load ≈ 6 min; generation ≈ 9 s per batch of 2 (≈4.5 s/window), so a full 104-window validation ≈ 8 min + load. Smoke accuracy not used for selection.
 
+### R03 · 2026-11-30 · Qwen3-14B smoke, protocol v2 (forced), same 5 validation cases
+5/5 valid; all five predicted minimal (smoke support: 3 minimal, 2 mild); `insufficient_evidence` true on 1/5. Evidence selection still largely non-discriminative (14, 13, 3, 11, 14 IDs cited) despite the "most influenced" instruction. A second identical invocation without `--resume` was correctly refused by the evaluator (existing-run guard); first invocation's outputs used. Gate passed (≥4/5 valid, not all abstain) → proceed to full validation. Watch in full run: collapse to minimal (majority-class behaviour) and evidence-ID breadth.
+
+### R04 · 2026-11-30 · Full validation E0–E4, both reasoner protocols
+EC2 A10G; Qwen3-14B NF4, batch 2, max_new 384, thinking off, greedy; `runs/run_all.sh`; four LLM runs 17:42–18:26 UTC (~10–11 min each incl. load). Validation n=104, severe n=4. Runs: `runs/qwen14b_forced/` (v2), `runs/qwen14b_validation/` (v1).
+
+| Exp | Input → predictor | Protocol | Acc | Macro-F1 | Bal. acc | Coverage | Severe recall | Critical miss | Severe abstain |
+|---|---|---|---|---|---|---|---|---|---|
+| E0 | majority | — | 0.481 | 0.162 | 0.250 | 1.000 | 0/4 | 4/4 | — |
+| E1 | facts template → TF-IDF LR | — | **0.529** | **0.281** | **0.307** | 1.000 | 0/4 | 4/4 | — |
+| E2 | Gemma 4 summary → TF-IDF LR | — | 0.394 | 0.210 | 0.229 | 1.000 | 0/4 | 4/4 | — |
+| E3 | facts template → Qwen3-14B | v2 forced | 0.413 | 0.200 | 0.226 | 0.971 | 0/4 | 4/4 | 0/4 |
+| E4 | Gemma 4 summary + facts → Qwen3-14B | v2 forced | 0.452 | 0.252 | 0.268 | 0.952 | 0/4 | 4/4 | 0/4 |
+| E3 | facts template → Qwen3-14B | v1 abstain | 0.087 | 0.071 | 0.056 | 0.317 | 0/4 | 1/4 | 3/4 |
+| E4 | Gemma 4 summary + facts → Qwen3-14B | v1 abstain | 0.192 | 0.115 | 0.132 | 0.481 | 0/4 | 3/4 | 1/4 |
+
+Headline (validation, exploratory): no LLM configuration beats the classical E1 template baseline, and only E4-v2 beats majority on macro-F1/balanced accuracy while trailing it on accuracy. No configuration detects any of the 4 severe windows. Under v2 the Gemma 4 summary helps the LLM (E4 > E3 on all three aggregate metrics) but hurts the text-only classifier (E2 < E1): representation effect depends on predictor. v1 abstains on 52–68% of windows; abstention is scored as error. Pending: per-class confusion, insufficient-evidence rates, evidence breadth, invalid-output causes, paired E3-vs-E4 significance (n=104, likely underpowered).
+
+### R05 · 2026-11-30 · Validation diagnostics and paired comparisons
+`experiments/analyze_validation.py` (output: `runs/validation_analysis_2026-11-30.txt`, gitignored). E1/E2 per-window predictions refit deterministically (saved joblib incompatible across sklearn versions) and asserted equal to saved validation accuracy. 52 validation participants; paired tests on the same 104 windows: exact McNemar on correctness; participant-cluster bootstrap 95% CI (4,000 resamples, seed 0). No multiplicity correction; exploratory.
+
+Prediction distributions (validation truth: 50 minimal / 38 mild / 12 moderate / 4 severe):
+- No system predicts severe for any window; at most 1/104 moderate predictions (E3v2, E4v2). Every system is effectively a minimal-vs-mild classifier, so severe recall is structurally 0. This is the dominant finding, independent of model and representation.
+- E3v2 leans minimal (74 min / 26 mild); E4v2 leans mild (46 / 52). v1 abstains on 71 (E3) and 54 (E4) of 104.
+- `insufficient_evidence` (v2) is flagged on ~40% of windows in every true class (minimal 20/48, mild 16/37 or 14/36, moderate 4/12 or 5/11, severe 1/4): uninformative as an uncertainty signal.
+- Evidence breadth: Qwen cites a mean 65% (E3v2) / 48% (E4v2) of available reliable facts; 45% / 25% of windows cite ≥90%. Evidence selection is weakly discriminative, more so with summaries.
+- Invalid outputs (3–7 per run) are all contract violations, not parse failures: guidance whose source fact was not cited, or nonexistent evidence IDs. No markdown fences or truncation.
+
+Paired comparisons (Δ = second minus first):
+
+| Comparison | Δ macro-F1 (cluster 95% CI) | Δ accuracy (cluster 95% CI) | McNemar discordant (first-only / second-only right), p |
+|---|---|---|---|
+| E4v2 vs E3v2 (summary effect, LLM) | +0.052 (0.004, 0.100) | +0.039 (−0.058, 0.137) | 11 / 15, p=0.56 |
+| E2 vs E1 (summary effect, LR) | −0.072 (−0.139, −0.006) | −0.135 (−0.26, −0.01) | 29 / 15, p=0.049 |
+| E4v2 vs E1 (best LLM vs best classical) | −0.029 (−0.096, 0.036) | −0.077 (−0.20, 0.045) | 22 / 14, p=0.24 |
+| E3v2 vs E1 | −0.081 (−0.145, −0.019) | −0.115 (−0.234, −0.009) | 25 / 13, p=0.07 |
+| E4v2 vs E0 (majority) | +0.090 (0.026, 0.153) | −0.029 (−0.18, 0.135) | 24 / 21, p=0.77 |
+
+Interpretation: the Gemma 4 summary measurably hurts the text-only classifier and weakly helps the LLM on macro-F1 (CI barely excludes 0; accuracy not significant). The best LLM (E4v2) is statistically indistinguishable from the classical baseline E1, and beats majority only on macro-F1. Validation severe n=4 cannot support any severe-detection claim or selection.
+
+### R06 · 2026-11-30 · Locked test, frozen E0–E4 (v2 forced) — single evaluation
+Frozen before test: E1/E2 = validation-selected LR variant (unweighted, cost 2); E3/E4 = Qwen3-14B v2 forced, config identical to the full validation reports (enforced by `--frozen-dev-report`). Test n=111 (minimal 64 / mild 31 / moderate 11 / severe 5), 53 participants, 0 overlap with train/val. Access history: test summaries were generated earlier by the team (not scored); test was scored once here. E4 ran in two invocations (first stopped after 72/111 when a tracked re-run was started; resumed with identical config/inputs; evaluator verified the prediction prefix); E3 completed in one. No retuning after viewing any test number. Analysis: `experiments/analyze_test.py` → `runs/test_analysis_2026-11-30.txt`; LR per-window predictions refit deterministically and asserted equal to `locked_test.json`.
+
+| Exp | Acc | Macro-F1 | Bal. acc | Severe hit | Critical miss | Predictions (min/mild/mod/sev/abstain) |
+|---|---|---|---|---|---|---|
+| E0 majority | 0.577 | 0.183 | 0.250 | 0/5 | 5/5 | 111/0/0/0/0 |
+| **E1 template → LR** | **0.595** | **0.305** | **0.333** | 0/5 | 5/5 | 71/40/0/0/0 |
+| E2 Gemma 4 summary → LR | 0.441 | 0.218 | 0.237 | 0/5 | 5/5 | 69/42/0/0/0 |
+| E3 template → Qwen3-14B | 0.523 | 0.249 | 0.264 | 0/5 | 4/5 (1 invalid→abstain) | 81/25/0/0/5 |
+| E4 Gemma 4 summary + facts → Qwen3-14B | 0.405 | 0.227 | 0.259 | 0/5 | 5/5 | 43/60/0/0/8 |
+
+| Comparison | Δ macro-F1 (cluster 95% CI) | Δ accuracy (cluster 95% CI) | McNemar (first-only / second-only right), p |
+|---|---|---|---|
+| E4 vs E3 | −0.023 (−0.064, +0.020) | −0.117 (−0.205, −0.028) | 24 / 11, p=0.041 |
+| E2 vs E1 | −0.086 (−0.156, −0.011) | −0.153 (−0.274, −0.035) | 30 / 13, p=0.014 |
+| E4 vs E1 | −0.078 (−0.133, −0.019) | −0.189 (−0.288, −0.086) | 30 / 9, p=0.001 |
+| E3 vs E1 | −0.055 (−0.112, +0.002) | −0.072 (−0.165, +0.019) | 19 / 11, p=0.200 |
+| E1 vs E0 | +0.122 (+0.061, +0.176) | +0.018 (−0.097, +0.139) | 16 / 18, p=0.864 |
+
+Replicated validation → test: (1) no system ever predicts moderate or severe (0/111 on test for every system), so severe recall is 0 everywhere; (2) Gemma 4 SFT summaries hurt the text-only classifier (E2 < E1, significant on both splits); (3) the classical template baseline E1 is the best system and the only one clearly above majority on macro-F1. NOT replicated: the validation gain of E4 over E3 (+0.052 macro-F1) — on test E4 is worse than E3 (accuracy significantly, macro-F1 n.s.); E4 shifts predictions toward mild. Treat "summaries help the LLM" as refuted for this setup. `insufficient_evidence` was flagged on 3/4 and 3/5 valid severe test windows vs ~30–45% elsewhere — a possible weak signal, but n=5 test + 4 validation; not a claim. Invalid outputs 5/111 and 8/111, all contract violations.
+
+## 4c. Conclusions from Track A round 1 (2026-11-30)
+1. On GLOBEM 28-day passive sensing with PHQ-4 bands, a zero-shot 14B LLM reasoner did not outperform a TF-IDF logistic regression over deterministic fact templates; with Gemma 4 summaries it was significantly worse.
+2. The fine-tuned Gemma 4 12B summarizer, as an intermediate representation, reduced downstream performance for the classical classifier on both splits and did not robustly help the LLM.
+3. No configuration separates the upper bands: every system predicts only minimal/mild, so severe recall is 0/9 across validation+test. This is the primary safety finding and the main target for further work; model scaling alone is unlikely to address it.
+4. Next work should be pre-registered and selected by participant-grouped cross-validation on train (48 severe windows), not on validation (4 severe), e.g. a safety-objective decision rule (minimize critical misses subject to a severe-FPR cap) and/or ordinal/regression targets on PHQ-4 score; the locked test has now been used once and any further test use must be reported as such.
+
 ## 5. Next steps and maintenance
 
 - [ ] Verify remote commit, environment path, CUDA and archive.
