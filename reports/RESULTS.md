@@ -16,7 +16,8 @@ This document records what the capstone has tried, what each attempt measured, a
 2. **The fine-tuned Gemma 4 12B summarizer made downstream prediction worse, not better.** Replacing the fact template with the summary hurt the classical classifier on both validation and test (test p = 0.014). An apparent validation gain for the LLM did not replicate on test. [measured]
 3. **No system ever predicts moderate or severe.** Across validation and test, every system (classical, LLM, with or without summaries) outputs only minimal or mild. All 9 severe windows were missed. This is the main safety finding. [measured]
 4. **The earlier SFT + GRPO pipeline improved over its own SFT starting point but never reached the classical floor.** Qwen3-4B went from 11.6% to 18.8% accuracy against 27.4% for logistic regression, and still missed 16 of 19 severe cases. [prior notes]
-5. **The root problem is the data's signal, not model capacity.** Earlier experiments found cold-start sensor-only prediction near chance (AUC about 0.57 on CED). A person's own prior PHQ-4 score dominates, and summaries or embeddings never beat raw features. A summarizer cannot add information the sensors do not carry. [prior notes]
+5. **The summaries are faithful but selective, and the selection explains the accuracy loss.** The team's audit found no factual errors or unsupported claims in any evaluated GLOBEM or LifeSnaps summary, with high coverage of the facts marked important. [team report; LifeSnaps figures re-derived here]. Those MUST and SHOULD facts are only about 30% of a window's facts, though. Restricting the classifier to them drops validation macro-F1 from 0.281 to 0.217, matching the summary's 0.210. [measured]
+6. **The root problem is the data's signal, not model capacity.** Earlier experiments found cold-start sensor-only prediction near chance (AUC about 0.57 on CED). A person's own prior PHQ-4 score dominates, and summaries or embeddings never beat raw features. A summarizer cannot add information the sensors do not carry. [prior notes]
 
 ---
 
@@ -113,6 +114,40 @@ In the original protocol (v1), the model could answer "abstain". It abstained on
 - **Data issue found:** the generation scripts wrote `"split": "test"` on every output row, including train and validation. The data alignment itself is unaffected (IDs match the per-split manifests exactly). The cache converter takes the split from the manifest and records the mislabel in its provenance file.
 - **Downstream:** low training loss does not show the summaries carry predictive information. E2 < E1 on both splits says they carry less than the fact template does.
 
+### 3.6 Summarizer faithfulness: team evaluation on GLOBEM, LifeSnaps and HRV
+
+Source: `SFT_Summary_Generation_Results.docx` and `gemma4_lifesnaps_hrv_v6_complete.zip` (shared by the team, 2026-11-30). The judge was Amazon Nova Pro (`amazon.nova-pro-v1:0`, temperature 0), plus manual review. The three datasets were evaluated with different procedures, so their scores are not comparable with each other.
+
+| Dataset | Windows | Factual fidelity | Unsupported interpretation | MUST coverage | SHOULD coverage | Other findings |
+|---|---|---|---|---|---|---|
+| GLOBEM (test subset) | 57 of 111 | 57/57 pass | 57/57 pass | 49/49 applicable | — | Strict overall: 44 pass, 13 partial, 0 fail. The partials were optional or should-level content choices. |
+| LifeSnaps (external) | 49 (31 participants) | 49/49 pass | 49/49 pass | Automated 51/59 (86.4%); report after manual review 57/59 (96.6%) | Automated 124/130 (95.4%); report 128/130 (98.5%) | Optional facts represented: 8/564 (1.4%) |
+| HRV (external) | 49 | Manual review: generally grounded | — | Manual review: generally represented | — | 49/49 generated. 0 label or diagnostic leakage. 1 forbidden term. Low-reliability wording not preserved in the 3 affected windows. |
+
+**GLOBEM, Gemma 4 vs MedGemma** (same 57 windows, strict overall pass): 44/57 vs 41/57. Paired: 8 improved, 5 regressed, 44 unchanged. A sign test on 8 vs 5 gives p ≈ 0.58, so there's **no detectable difference**.
+
+**Checks against the raw files** [measured]:
+- **LifeSnaps fidelity:** the file confirms 49/49 pass on both fidelity checks.
+- **MUST and SHOULD coverage:** the raw Nova fact-match file gives the lower automated figures above. The report's 57/59 and 128/130 match its statement that manual review found only 2 MUST and 2 SHOULD omissions, but that reconciliation isn't documented. The report itself says not to replace automated scores with manually adjusted ones without a documented protocol, so **report both numbers**.
+- **GLOBEM audit:** its per-window files weren't included, so the 57-window figures couldn't be checked, and the report doesn't say how the 57 windows were chosen.
+
+**Limits of what this audit measures:**
+- **Faithfulness to the fact sheet,** not to the raw sensor data or to clinical reality.
+- **MUST and SHOULD importance comes from the deterministic fact-sheet rules.** "Coverage" therefore means following those rules, not covering what's clinically or predictively important.
+- **Automated judging:** one LLM judge, with manual review on part of the data.
+
+### 3.7 Why faithful summaries still hurt prediction: the importance filter [measured, validation only]
+
+A GLOBEM window has a median of **14 facts: 1 MUST, 2–3 SHOULD and about 10 OPTIONAL**. Across splits, 68–71% of all facts are optional. The summarizer is trained to cover MUST and SHOULD facts. On LifeSnaps it represented only 24% of all facts (183/753), a median of 4 of 15 per window.
+
+| Validation (n = 104), same logistic regression procedure | Facts available | Accuracy | Macro-F1 | Balanced acc. |
+|---|---|---|---|---|
+| E1: all-facts template | all (median 14) | 0.529 | **0.281** | 0.307 |
+| E1p: MUST + SHOULD-only template | about 30% (median 3–4) | 0.413 | **0.217** | 0.237 |
+| E2: Gemma 4 summary | mostly MUST + SHOULD | 0.394 | **0.210** | 0.229 |
+
+Dropping the optional facts alone reproduces nearly all of the summary's loss: 0.281 → 0.217, against 0.210 for the summary. The summary isn't losing information through errors. It's faithfully keeping the facts the importance rules prioritize, and those rules weren't designed around what predicts PHQ-4. The "optional" facts (mostly "stable" or regular patterns) carry much of the signal the classifier uses. This test is exploratory: validation only, with no paired test run, and the test set was not used.
+
 ---
 
 ## 4. The earlier approach: SFT + GRPO pipeline (September–October 2026) [prior notes]
@@ -201,7 +236,7 @@ Each reason below is backed by evidence from §3–5. They compound.
 
 **3. Severe cases are rare, and every objective used rewards ignoring them.** Severe is 5.8% of training windows (48 of 822). Logistic regression trained on cross-entropy, a variant chosen by macro-F1, and an LLM asked for the most likely band all favor minimal and mild. The one cost-sensitive variant degenerated: it predicted moderate for everyone. Class weighting caught 2 of 4 severe validation cases, but at an 18–23% severe false-positive rate. GRPO's 0.15× penalty was too weak to overcome the model's hedging. No method so far has optimized the clinically relevant trade-off directly.
 
-**4. The summary is a lossy bottleneck, and its training didn't target predictive content.** The summarizer compresses about 11.2k tokens to about 118 (about 95×). SFT trains it to imitate reference summaries, so low training loss measures fluency, not whether the summary keeps what predicts PHQ-4. Results agree on both splits: summaries hurt the classifier (E2 < E1), and they didn't robustly help the LLM (E4 ≯ E3). Earlier, deterministic summaries, MiniLM embeddings and hybrids never beat raw features either.
+**4. The summary is faithful but filters by importance rules, not by predictive value.** The summarizer compresses about 11.2k tokens to about 118 (about 95×). It was trained to cover the facts the fact sheet marks MUST or SHOULD, and the team's audit shows it does that well, with no factual errors or unsupported claims found (§3.6). Those facts are only about 30% of each window, though. A classifier given only them does as badly as one given the summary (validation macro-F1 0.217 vs 0.210, against 0.281 with all facts; §3.7). So the loss comes from the importance rules dropping predictive facts, not from errors in the summaries. Training loss and faithfulness scores both reward following those rules, which is why neither predicts downstream usefulness. Earlier, deterministic summaries, MiniLM embeddings and hybrids never beat raw features either.
 
 **5. A zero-shot LLM has no grounding in this population's base rates or scales.** Qwen3-14B has never seen how these features relate to PHQ-4 in this cohort. Its predictions follow the prompt framing more than the data:
 - With an abstain option it abstained on most windows.
@@ -222,11 +257,14 @@ Benchmarks on general reasoning don't transfer to this task.
 - With a fact-sheet representation, zero-shot LLM reasoning (Qwen3-14B) does not outperform a TF-IDF logistic regression baseline on GLOBEM 28-day PHQ-4 band prediction. Adding a fine-tuned Gemma 4 summary makes the LLM no better and the classifier significantly worse.
 - None of the evaluated systems can separate the upper PHQ-4 bands from passive sensing in this setup (0/9 severe across validation and test).
 - An abstain option without calibration leads a zero-shot LLM to refuse on most passive-sensing cases.
+- The Gemma 4 summaries are faithful to their fact sheets on the audited windows: no factual errors or unsupported claims in 57 GLOBEM or 49 LifeSnaps windows, with no diagnostic leakage on HRV. This rests on an LLM judge plus partial manual review (§3.6).
+- Faithful summarization and predictive usefulness are different properties here. The accuracy loss from summaries is reproduced by dropping the optional facts alone (validation, exploratory; §3.7).
 
 **Not supported**
 - Any clinical utility, diagnostic ability or safety for real users.
 - That larger models or more RL would fix the problem. The ceiling evidence (§5–6) points the other way, though it has not been tested directly.
-- That the Gemma 4 summaries are faithful. Faithfulness is a separate question that hasn't been audited, and downstream accuracy doesn't settle it.
+- That Gemma 4 summaries are better than MedGemma's (8 vs 5 paired changes, p ≈ 0.58).
+- That the summaries are faithful to the raw sensor data or clinically complete. The audit measures faithfulness to the fact sheet and to its importance rules.
 - That the cited evidence IDs reflect clinically meaningful reasoning. A valid ID only means it exists.
 
 ---
@@ -236,7 +274,12 @@ Benchmarks on general reasoning don't transfer to this task.
 1. **Fix severe detection before changing models.** Pre-register one objective, for example minimizing critical misses subject to a severe false-positive rate at or below a fixed cap. Select by participant-grouped cross-validation on train (48 severe windows), not on validation (4). Candidates: class-weighted or cost-sensitive logistic regression, ordinal or regression targets on the raw PHQ-4 score with a tuned threshold, and a binary "any elevated distress" target (PHQ-4 ≥ 3 or ≥ 6).
 2. **Report the locked-test reuse.** The test set has been scored once. Any follow-up evaluated on it must be labeled as a second use.
 3. **Match the use case to the signal.** Cold-start screening has a ceiling of about AUC 0.55–0.6. Monitoring with history is far stronger (about 0.85), but there sensors add nothing measurable. A defensible contribution is the signal-preservation question: does a constrained summary keep the weak sensor signal, stay faithful, and hold up under missing sensors and the COVID-era shift?
-4. **Audit summaries and evidence** on 10–20 matched development cases with a predeclared rubric covering factual support, missing limitations and unsupported claims. Have a human rater do it, independent of the model.
+4. **Redefine "important" by predictive value, not just rules.** The faithfulness audit is done and the summaries pass it. The open problem is that the MUST/SHOULD rules drop predictive facts. Options:
+   - choose the summary's facts by predictive value on train (participant-grouped CV)
+   - feed the predictor all facts plus the summary, rather than the summary alone
+   - train the summarizer to cover the facts that predict PHQ-4
+
+   Separately, document the LifeSnaps manual-review reconciliation (51/59 automated → 57/59 reviewed), and have a human audit whether the evidence the LLM cites is relevant.
 5. **Return to RL only with measured headroom.** If a pre-registered classical model shows sensor lift, revisit GRPO with a stronger safety term, an SFT-anchored KL, natural prevalence and a held-out severe set large enough to measure.
 
 ---
@@ -244,6 +287,7 @@ Benchmarks on general reasoning don't transfer to this task.
 ## 9. Reproducibility, limitations and data governance
 
 **Code and runs** [measured]
+- **Team-shared evaluation inputs (not in Git):** `SFT_Summary_Generation_Results.docx`, `gemma4_lifesnaps_hrv_v6_complete.zip`. The importance-filter test (§3.7) is `python classifier.py --archive <data dir> --template priority --out <dir>`, run on validation only.
 - **Code:** `classifier.py` (E0–E2), `experiments/evaluate_reasoner.py` (E3/E4, `--protocol forced|abstain`, `--test --frozen-dev-report`), `data_source.py` (tarball or directory input), `experiments/canonicalize_gemma4_cache.py`, `experiments/analyze_validation.py`, `experiments/analyze_test.py`, `reports/poster/make_charts.py`.
 - **Decision log and run records:** `docs/IMPLEMENTATION.md` (D18–D24, R01–R06).
 - **Summary cache protocol:** `google/gemma-4-12b-it+qlora_v6;adapter=3b34d9bf0b29d413;gen=e437627895d47b99;greedy;max_new=512`. The base model's Hub revision was not recorded.
