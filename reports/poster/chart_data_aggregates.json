@@ -585,5 +585,12 @@
    ],
    "hit_max_new": 0
   }
+ },
+ "validation_priority": {
+  "accuracy": 0.41346153846153844,
+  "macro_f1": 0.21693657219973012,
+  "balanced_accuracy": 0.2371052631578947,
+  "class_weight": null,
+  "cost_weight": 2
  }
 }
