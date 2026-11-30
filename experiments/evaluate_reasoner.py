@@ -111,7 +111,7 @@ def main():
                 if len(outputs)!=len(batch): raise RuntimeError('Batch output length mismatch')
                 for (sid,_,_,target),ctx,raw in zip(batch,contexts,outputs):
                     result=validate_result(raw,ctx); d=result['decision']; pred=CLASSES.index(d['risk']) if d['risk'] in CLASSES else -1
-                    row={'sample_id':sid,'target':target,'predicted':pred,'valid':result['valid'],'decision':d}
+                    row={'sample_id':sid,'target':target,'predicted':pred,'valid':result['valid'],'decision':d,'raw':raw}  # raw model text for private malformed-output audit; runs/ is gitignored
                     fh.write(json.dumps(row)+'\n'); results.append(row)
                 fh.flush(); print(f'{len(results)}/{len(data)} ({(time.monotonic()-started)/max(1,len(results)-initial):.2f}s/sample including load)',flush=True)
     report=dict(config=config,split=split,limited=a.limit is not None,metrics=evaluate(results), new_rows=len(results)-initial, elapsed_seconds_this_invocation=time.monotonic()-started,
