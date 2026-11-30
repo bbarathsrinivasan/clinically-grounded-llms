@@ -202,6 +202,22 @@ Freeze summarizer. Train reasoning policy using SFT on verified structured decis
 | D18 | 2026-11-30: GitHub/local repo lacked `reasoning.py`, `run_one_day.sh`, `experiments/evaluate_reasoner.py`, `one_day_report.py`, `tests/test_reasoning.py`; the zip contained a git repo two commits ahead of `8fcd131`. | Fast-forward merge zip history into the real repo and push before any EC2 run; EC2 must `git pull` and verify SHA. |
 | D19 | `predictions.jsonl` did not store raw model text, and `validate()` rejects anything but bare JSON (e.g. markdown-fenced JSON becomes abstain). Invalid-rate causes would be undiagnosable. | Added `raw` field to prediction rows (validation/parsing unchanged; `policy_sha256` unchanged). Inspect smoke-run raw outputs before deciding on any parser change; a parser change is a protocol change requiring full rerun. |
 | D20 | Reasoner = `Qwen/Qwen3-14B` (NF4, BATCH=2, thinking off) for E3/E4. Gemma 4 26B-A4B is the E5 candidate on a separate g6e/L40S instance (team member with GLOBEM access), inference-only, same inputs/config. | Verify experts actually quantized after load (~29 GB at 8-bit / ~15 GB at 4-bit; ~50 GB means not). Gemma 4 may need `MODEL_CLASS`/`CHAT_FORMAT` overrides; smoke + 10–15 min time cap per §A4. |
+| D21 | 2026-11-30: Gemma 4 package (`gemma4_12b_28day_v6_complete.zip`, = EC2 `~/models/gemma4_sft`) has adapter, checkpoints, per-split manifests (822/104/111 windows; 416/52/53 participants; 0 participant overlap) and outputs (all `success`, IDs = manifest), but NOT the per-case `globem/globem/*` raw/fact-sheet JSON the manifests reference. Evaluator needs them (fact sheets = evidence; raw = PHQ-4 labels). v6 tarball not on EC2. | Added `data_source.py`: `ARCHIVE` may be the v6 `.tar.gz` or a directory (`globem_prepared/` + referenced files); loaders fail on any missing file; directory digest hashes manifests + every referenced file. Tests confirm identical rows vs tarball. Blocker: locate `globem/globem/` files and place beside `globem_prepared/` on EC2. |
+| D22 | Gemma 4 v6 generation scripts hardcode `"split": "test"` in every output row (train/validation outputs included). Data alignment is unaffected (IDs match per-split manifests exactly). | `experiments/canonicalize_gemma4_cache.py` takes split from the manifest, records the as-written field in `<out>.provenance.json`, verifies the three scripts are identical apart from split constants, and emits one protocol ID (`google/gemma-4-12b-it+qlora_v6;adapter=3b34d9bf0b29d413;gen=e437627895d47b99;greedy;max_new=512`). Base-model Hub revision unrecorded. |
+| D23 | Label blindness of summaries: generation scripts drop top-level `label_context`, `label_source`, `phq4_band`, `phq4_score`, `sample_id`, `subject_*` before prompting. Nested fields not independently audited. | Treat as top-level label-blind; nested audit still outstanding (README §2). |
+
+## 4b. Results log
+
+### R01 · 2026-11-30 · CPU baselines E0/E1/E2 (validation only)
+Commit: working tree after D21–D23 (pre-push). Data: `ARCHIVE` = prepared directory (`globem_prepared/` per-split manifests + `globem/globem/*` from `medgemma_sft_handoff_v6.tar.gz`; all 2,074 referenced files present, old/new manifests identical in IDs, splits, paths, participants). Run on Mac Cowork VM; aggregate JSON copied to `runs/cpu_mac_2026-11-30/` (gitignored). Validation n=104 (minimal 50 / mild 38 / moderate 12 / severe 4); train 822.
+
+| Exp | Representation | Selected variant | Acc | Macro-F1 | Bal. acc | MAE | Severe recall | Critical miss | Severe FPR |
+|---|---|---|---|---|---|---|---|---|---|
+| E0 | — | train majority (minimal) | 0.481 | 0.162 | 0.250 | 0.712 | 0/4 | 4/4 | 0.000 |
+| E1 | deterministic all-facts template | unweighted, cost 2 | 0.529 | 0.281 | 0.307 | 0.596 | 0/4 | 4/4 | 0.000 |
+| E2 | Gemma 4 12B SFT summary | unweighted, cost 2 | 0.394 | 0.210 | 0.229 | 0.740 | 0/4 | 4/4 | 0.000 |
+
+Notes: selection is by validation macro-F1 (not safety). Non-selected `balanced, cost 0` variant reaches severe recall 2/4, critical miss 1/4 at severe FPR 0.18 (E1) / 0.23 (E2). `balanced, cost 2` is degenerate (predicts moderate for all; critical miss 0 is an artifact). With 4 severe validation cases, one case moves severe recall by 0.25; treat all severe metrics as exploratory. E2 < E1 on every aggregate metric here: on this text-only classifier, Gemma 4 SFT summaries carry less linearly-separable signal than the deterministic fact template. Not yet tested whether this holds for the LLM reasoner (E3 vs E4).
 
 ## 5. Next steps and maintenance
 

@@ -1,8 +1,9 @@
 """Offline, split-controlled evaluation of a reasoner on cached summaries or templates."""
-import argparse, hashlib, json, sys, tarfile, time
+import argparse, hashlib, json, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from classifier import read_cache, wilson
+from data_source import DataSource
 from facts import template
 from reasoning import CLASSES, HFReasoner, context, prompt, validate_result
 from sklearn.metrics import f1_score
@@ -33,29 +34,27 @@ def evaluate(rows):
 
 
 def load(archive, cache, template_mode, split):
-    with tarfile.open(archive,'r:gz') as t:
-        rows=[json.loads(l) for l in t.extractfile('globem_prepared/all_manifest.jsonl') if l.strip()]
-        subjects={}; ids=set()
-        for m in rows:
-            m['split']=m['split'].replace('validation','val'); sid=m['sample_id']
-            if sid in ids: raise ValueError('Duplicate manifest ID')
-            ids.add(sid); subjects.setdefault(m['participant_id'],set()).add(m['split'])
-        if any(len(s)!=1 for s in subjects.values()): raise ValueError('Subject leakage')
-        rows=[m for m in rows if m['split']==split]
-        paths={m[k] for m in rows for k in ('raw_json','factsheet_json')}; data={}
-        for item in t:
-            if item.name in paths: data[item.name]=json.load(t.extractfile(item))
-        out=[]
-        for m in rows:
-            sid=m['sample_id']; raw=data[m['raw_json']]; sheet=data[m['factsheet_json']]
-            if raw['sample_id']!=sid or sheet['sample_id']!=sid or raw['label_source']!='measured_phq4': raise ValueError('Invalid provenance')
-            if cache is not None:
-                c=cache[sid]
-                if c.get('split','').replace('validation','val')!=split or c.get('status')!='success': raise ValueError('Invalid cache row')
-                s=c['summary']
-            else: s=template(sheet,priority=template_mode=='priority')
-            out.append((sid,sheet,s,CLASSES.index(raw['phq4_band'].lower())))
-        return out
+    """archive: v6 handoff .tar.gz or prepared data directory (see data_source.py)."""
+    src=DataSource(archive)
+    rows=src.manifest(); subjects={}; ids=set()
+    for m in rows:
+        sid=m['sample_id']
+        if sid in ids: raise ValueError('Duplicate manifest ID')
+        ids.add(sid); subjects.setdefault(m['participant_id'],set()).add(m['split'])
+    if any(len(s)!=1 for s in subjects.values()): raise ValueError('Subject leakage')
+    rows=[m for m in rows if m['split']==split]
+    data=src.read_many({m[k] for m in rows for k in ('raw_json','factsheet_json')})
+    out=[]
+    for m in rows:
+        sid=m['sample_id']; raw=data[m['raw_json']]; sheet=data[m['factsheet_json']]
+        if raw['sample_id']!=sid or sheet['sample_id']!=sid or raw['label_source']!='measured_phq4': raise ValueError('Invalid provenance')
+        if cache is not None:
+            c=cache.get(sid)
+            if c is None or c.get('split','').replace('validation','val')!=split or c.get('status')!='success': raise ValueError(f'Invalid cache row: {sid}')
+            s=c['summary']
+        else: s=template(sheet,priority=template_mode=='priority')
+        out.append((sid,sheet,s,CLASSES.index(raw['phq4_band'].lower())))
+    return out
 
 
 def main():
@@ -87,7 +86,7 @@ def main():
         with open(path,'rb') as f:
             for chunk in iter(lambda:f.read(1<<20),b''): h.update(chunk)
         return h.hexdigest()
-    run_meta=dict(config=config,split=split,limit=a.limit,archive_sha256=digest(a.archive),cache_sha256=digest(a.summaries) if a.summaries else None)
+    run_meta=dict(config=config,split=split,limit=a.limit,archive_sha256=DataSource(a.archive).digest(),cache_sha256=digest(a.summaries) if a.summaries else None)
     if config_path.exists():
         if not a.resume or json.loads(config_path.read_text())!=run_meta: raise ValueError('Existing run; resume requires identical configuration and inputs')
     elif pred_path.exists() or report_path.exists(): raise ValueError('Existing run lacks provenance; choose new directory')

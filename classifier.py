@@ -1,6 +1,7 @@
 """Text-only research classifier. No clinical deployment; locked test separate."""
-import argparse, json, hashlib, tarfile
+import argparse, json, hashlib
 from pathlib import Path
+from data_source import DataSource
 import numpy as np
 import joblib
 from sklearn.pipeline import make_pipeline
@@ -19,41 +20,36 @@ def read_cache(path):
     return out
 
 def load_data(archive, cache=None, template=None, splits=('train','val')):
-    with tarfile.open(archive,'r:gz') as t:
-        def read(name): return json.load(t.extractfile(name))
-        rows=[json.loads(l) for l in t.extractfile('globem_prepared/all_manifest.jsonl') if l.strip()]
-        for r in rows:
-            if r['split']=='validation': r['split']='val'
-        assert len({r['sample_id'] for r in rows})==len(rows)
-        assert all(r['split'] in ('train','val','test') for r in rows)
-        subject_splits={}
-        for r in rows: subject_splits.setdefault(r['participant_id'],set()).add(r['split'])
-        assert all(len(v)==1 for v in subject_splits.values()), 'Participant leakage'
-        rows=[r for r in rows if r['split'] in splits]
-        # Sequential read avoids thousands of random seeks in a compressed archive.
-        paths={r['raw_json'] for r in rows}
-        if template: paths|={r['factsheet_json'] for r in rows}
-        data={}
-        for m in t:
-            if m.name in paths: data[m.name]=json.load(t.extractfile(m))
-        out=[]
-        for r in rows:
-            sid=r['sample_id']; raw=data[r['raw_json']]
-            assert raw['sample_id']==sid and raw['label_source']=='measured_phq4'
-            label=CLASSES.index(raw['phq4_band'].lower())
-            if template:
-                f=data[r['factsheet_json']]; assert f['sample_id']==sid
-                facts=f['facts']; sel=[x for x in facts if x['salience'] in ('must','should')]
-                if template=='all': sel=facts
-                else: sel=sel or [x for x in facts if x['salience']=='optional'][:2]
-                summary=' '.join(x['statement']+(' Evidence has limited reliability.' if x.get('reliability')=='low' else '') for x in sel) or 'No supported facts.'
-            else:
-                c=cache.get(sid)
-                if not c or c.get('status','success')!='success' or not isinstance(c.get('summary'),str) or not c['summary'].strip(): raise ValueError(f'Missing/failed summary: {sid}')
-                if c.get('split',r['split']).replace('validation','val')!=r['split']: raise ValueError(f'Split mismatch: {sid}')
-                summary=c['summary'].strip()
-            out.append((r['split'],summary,label))
-        return out
+    """archive: v6 handoff .tar.gz or prepared data directory (see data_source.py)."""
+    src=DataSource(archive)
+    rows=src.manifest()
+    assert len({r['sample_id'] for r in rows})==len(rows), 'Duplicate manifest ID'
+    assert all(r['split'] in ('train','val','test') for r in rows)
+    subject_splits={}
+    for r in rows: subject_splits.setdefault(r['participant_id'],set()).add(r['split'])
+    assert all(len(v)==1 for v in subject_splits.values()), 'Participant leakage'
+    rows=[r for r in rows if r['split'] in splits]
+    paths={r['raw_json'] for r in rows}
+    if template: paths|={r['factsheet_json'] for r in rows}
+    data=src.read_many(paths)
+    out=[]
+    for r in rows:
+        sid=r['sample_id']; raw=data[r['raw_json']]
+        assert raw['sample_id']==sid and raw['label_source']=='measured_phq4'
+        label=CLASSES.index(raw['phq4_band'].lower())
+        if template:
+            f=data[r['factsheet_json']]; assert f['sample_id']==sid
+            facts=f['facts']; sel=[x for x in facts if x['salience'] in ('must','should')]
+            if template=='all': sel=facts
+            else: sel=sel or [x for x in facts if x['salience']=='optional'][:2]
+            summary=' '.join(x['statement']+(' Evidence has limited reliability.' if x.get('reliability')=='low' else '') for x in sel) or 'No supported facts.'
+        else:
+            c=cache.get(sid)
+            if not c or c.get('status','success')!='success' or not isinstance(c.get('summary'),str) or not c['summary'].strip(): raise ValueError(f'Missing/failed summary: {sid}')
+            if c.get('split',r['split']).replace('validation','val')!=r['split']: raise ValueError(f'Split mismatch: {sid}')
+            summary=c['summary'].strip()
+        out.append((r['split'],summary,label))
+    return out
 
 def wilson(k,n):
     if not n: return None

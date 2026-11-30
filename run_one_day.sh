@@ -2,7 +2,7 @@
 # Research validation only; no clinical deployment and no locked test by default.
 set -euo pipefail
 cd "$(dirname "$0")"
-: "${ARCHIVE:?Set ARCHIVE to the v6 handoff archive (matching manifest)}"
+: "${ARCHIVE:?Set ARCHIVE to the v6 handoff .tar.gz OR a prepared data dir containing globem_prepared/ and the manifest-referenced globem/ files}"
 MODEL=${MODEL:-Qwen/Qwen3-14B}
 BATCH=${BATCH:-4}
 RUN_DIR=${RUN_DIR:-runs/one_day}
