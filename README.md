@@ -2,6 +2,8 @@
 
 A research prototype for grounded behavioral summaries, experimental PHQ-4 distress screening, evidence-linked general wellness guidance, and synthetic feedback. Not a diagnostic device or a clinically validated risk predictor. PHQ-4 combines depression and anxiety symptoms.
 
+The 28-day dataset and the deterministic fact sheets are built by the scripts in [`dataset/`](dataset/README.md), which contains no data.
+
 ## Architecture and contracts
 
 ```
