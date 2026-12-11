@@ -1,0 +1,476 @@
+# T3.2 — clinical reference ranges and severity bands.
+#
+# THE RULE, inherited from feature_contracts.yaml and extended:
+#
+#   Band edges come from PUBLISHED GUIDANCE ONLY. Never from the observed
+#   distribution. A band fitted to this data would relabel a measurement error as
+#   "normal" (that is how B9 survived), and it would make the anchor circular --
+#   the model would be told the cohort is average because the cohort defines
+#   average. Every `cuts` value below traces to an entry in `sources:`.
+#
+#   Measured yield (how many records land in each band) is reported in
+#   output/clinical_yield.json as a DIAGNOSTIC. It is never fed back into a cut.
+#
+# A feature reaches a clinical anchor only if all four hold:
+#   1. feature_contracts.yaml does not set clinical_eligible: false
+#   2. its unit is resolved (T2.4) -- a band in minutes on an unknown axis is noise
+#   3. a citable range exists for the quantity, for this population
+#   4. the dataset's MEASUREMENT matches what the citation measured
+#
+# (4) is the one that does the work here, and it is what removes RMSSD, SDNN and
+# pNN50 despite all three having published norms. See `descriptive:` below.
+#
+# Band evaluation: bands are ordered; the FIRST band whose predicate holds wins.
+# Predicates are any of lt / le / gt / ge, combined with AND. A value matching no
+# band is `unclassified` -- which is a reportable outcome, not an error.
+
+version: "phase-c.1"
+
+# ---------------------------------------------------------------------------
+# sources -- every one verified against the primary document, 2026-09-20.
+# ---------------------------------------------------------------------------
+sources:
+  aasm_srs_2015:
+    citation: >-
+      Watson NF, Badr MS, Belenky G, et al. Recommended Amount of Sleep for a
+      Healthy Adult: A Joint Consensus Statement of the American Academy of Sleep
+      Medicine and Sleep Research Society. J Clin Sleep Med. 2015;11(6):591-592.
+    doi: "10.5664/jcsm.4758"
+    url: "https://jcsm.aasm.org/doi/10.5664/jcsm.4758"
+    population: "healthy adults 18-60"
+    says: >-
+      Adults aged 18-60 should sleep 7 or more hours per night on a regular basis
+      to promote optimal health. Sleeping 6 or fewer hours per night is inadequate
+      to sustain health and safety.
+    verified: "2026-09-20, AASM consensus statement text"
+
+  nsf_duration_2015:
+    citation: >-
+      Hirshkowitz M, Whiton K, Albert SM, et al. National Sleep Foundation's sleep
+      time duration recommendations: methodology and results summary.
+      Sleep Health. 2015;1(1):40-43.
+    doi: "10.1016/j.sleh.2014.12.010"
+    url: "https://www.sleephealthjournal.org/article/S2352-7218(15)00015-7/fulltext"
+    population: "young adults 18-25; adults 26-64"
+    says: >-
+      7-9 hours is the recommended nightly sleep duration for both young adults
+      (18-25) and adults (26-64). For young adults 6 h, and 10-11 h, "may be
+      appropriate"; outside that, not recommended.
+    verified: "2026-09-20"
+    note: >-
+      Supplies the UPPER edge that aasm_srs_2015 does not state. The AASM
+      statement is a floor ("7 or more"); NSF is the two-sided range.
+
+  nsf_quality_2017:
+    citation: >-
+      Ohayon M, Wickwire EM, Hirshkowitz M, et al. National Sleep Foundation's
+      sleep quality recommendations: first report. Sleep Health. 2017;3(1):6-19.
+    doi: "10.1016/j.sleh.2016.11.006"
+    url: "https://www.sleephealthjournal.org/article/S2352-7218(16)30130-9/abstract"
+    population: "young adults 18-25; adults 26-64"
+    says: >-
+      Verbatim from the consensus text, for the 18-25 and 26-64 age bands:
+      SLEEP LATENCY - "a sleep latency of <=15 minutes (ie, 0-15) was rated as an
+      appropriate measure for indexing good sleep quality. Sleep latencies ranging
+      from 16 to 30 minutes were judged similarly to be good sleep quality. For all
+      age groups excepting older adults, a sleep latency of 45-60 minutes (ie,
+      46-60 minutes) indicates poor sleep quality. For all age groups, a sleep
+      latency >60 minutes indicates poor sleep quality."
+      WASO - "a wake after sleep onset of <=20 minutes (ie, <=10 or 11-20 minutes)
+      indicates good sleep quality ... for school-aged children, young adults, and
+      adults, a wake after sleep onset of >=41 minutes (ie, 41-50, 51-60, or >60
+      minutes) also does not indicate good sleep quality."
+      SLEEP EFFICIENCY - "a sleep efficiency of >=85% (ie, 85%-94% or >=95%) was
+      judged as an appropriate indicator of good sleep quality. Across all age
+      groups except young adults, a sleep efficiency <=74% ... does not indicate
+      good sleep quality. Among young adults, a sleep efficiency <=64% does not
+      indicate good sleep quality."
+    verified: "2026-09-20, full text of the paper, pp. 9-11"
+    note: >-
+      TRACKER CORRECTION. TASK_TRACKER.md T3.2 specifies "WASO <=30 min". The NSF
+      consensus figure is <=20 min appropriate, with >=41 min explicitly NOT
+      indicating good sleep quality for this age band. 30 min is neither edge.
+
+  aha_heart_rate:
+    citation: >-
+      American Heart Association. All About Heart Rate (Pulse). AHA patient
+      guidance, Heart.org.
+    url: "https://www.heart.org/en/health-topics/high-blood-pressure/the-facts-about-high-blood-pressure/all-about-heart-rate-pulse"
+    population: "most adults, at rest"
+    says: >-
+      "For most adults, a resting heart rate between 60 and 100 beats per minute is
+      normal." An athlete or more active person may have a resting heart rate as
+      low as 40 bpm.
+    verified: "2026-09-20"
+
+  nunan_2010:
+    citation: >-
+      Nunan D, Sandercock GRH, Brodie DA. A Quantitative Systematic Review of
+      Normal Values for Short-Term Heart Rate Variability in Healthy Adults.
+      Pacing Clin Electrophysiol. 2010;33(11):1407-1417.
+    doi: "10.1111/j.1540-8159.2010.02841.x"
+    population: "healthy adults, pooled across 44 studies, n=21,438"
+    says: >-
+      Short-term (5-minute) norms: SDNN 50 (16) ms, reported range 32-93 ms;
+      RMSSD 42 (15) ms, reported range 19-75 ms.
+    verified: "2026-09-20"
+    used_for: "descriptive reference only -- see descriptive.hrv_time_domain"
+
+  shaffer_ginsberg_2017:
+    citation: >-
+      Shaffer F, Ginsberg JP. An Overview of Heart Rate Variability Metrics and
+      Norms. Front Public Health. 2017;5:258.
+    doi: "10.3389/fpubh.2017.00258"
+    says: >-
+      Reproduces the Task Force 24-hour SDNN risk bands (<50 ms unhealthy,
+      50-100 ms compromised, >100 ms healthy) and states the constraint that
+      governs their use here: "Although we calculate 24 h and short-term HRV
+      measurements using the same mathematical formulas, they cannot substitute
+      for each other and their physiological meaning can profoundly differ," and
+      "it is inappropriate to compare metrics like SDNN when they are calculated
+      from epochs of different length."
+    verified: "2026-09-20"
+    used_for: "the exclusion rationale, not a band"
+
+  task_force_1996:
+    citation: >-
+      Task Force of the European Society of Cardiology and the North American
+      Society of Pacing and Electrophysiology. Heart rate variability: standards
+      of measurement, physiological interpretation, and clinical use.
+      Circulation. 1996;93(5):1043-1065.
+    says: >-
+      Source of the 24-hour SDNN risk stratification bands.
+    status: NOT_APPLIED
+    why_not: >-
+      TRACKER CORRECTION. TASK_TRACKER.md T3.2 names this as a citation to ship.
+      Its bands are defined on 24-HOUR recordings. The HRV dataset's sdnn_mean is
+      a mean over 5-minute slices, and shaffer_ginsberg_2017 states outright that
+      the two are not interchangeable. Applying the 24-h bands here would classify
+      nearly the whole cohort as "unhealthy" (median sdnn_mean 73.6 ms would read
+      as "compromised") on an epoch-length artifact. Excluded deliberately.
+
+# ---------------------------------------------------------------------------
+# anchors -- a clinical range plus severity bands, for features that pass all
+# four eligibility tests.
+# ---------------------------------------------------------------------------
+anchors:
+
+  sleep_duration_h:
+    quantity: "Total sleep time per night"
+    unit: h
+    population: "adults 18-64"
+    normal_statement: "7 to 9 hours per night"
+    sources: [aasm_srs_2015, nsf_duration_2015]
+    bands:
+      - {label: markedly_low, direction: low,    severity: abnormal,   lt: 6,
+         text: "well below the recommended minimum"}
+      - {label: low,          direction: low,    severity: borderline, ge: 6, lt: 7,
+         text: "below the recommended 7-9 h"}
+      - {label: normal,       direction: normal, severity: normal,     ge: 7, le: 9,
+         text: "within the recommended 7-9 h"}
+      - {label: high,         direction: high,   severity: borderline, gt: 9, le: 10,
+         text: "above the recommended 7-9 h"}
+      - {label: markedly_high, direction: high,  severity: abnormal,   gt: 10,
+         text: "well above the recommended range"}
+    applies:
+      - {source: globem,    feature: sleep_duration_min_mean, from_unit: min, factor: 0.0166666667}
+      - {source: ced,       feature: sleep_duration,          from_unit: h,   factor: 1.0}
+      - {source: hrv,       feature: sleep_duration,          from_unit: h,   factor: 1.0}
+      - {source: hrv_daily, feature: diary_sleep_duration,    from_unit: h,   factor: 1.0}
+    caveats:
+      - id: device_estimated
+        applies_to: [globem]
+        text: >-
+          GLOBEM sleep duration is a phone/wearable estimate, not polysomnography.
+          Consumer sleep tracking systematically overestimates total sleep time in
+          healthy sleepers. Treat a "normal" verdict as weaker evidence than an
+          abnormal one.
+      - id: aggregate_over_study
+        applies_to: [hrv]
+        text: >-
+          The HRV value is a mean over the participant's whole 28-day diary, so a
+          band describes the participant's typical night, not one night.
+
+  sleep_efficiency_pct:
+    quantity: "Sleep efficiency (total sleep time / time in bed)"
+    unit: percent
+    population: "adults 18-64"
+    normal_statement: "85% or higher"
+    sources: [nsf_quality_2017]
+    bands:
+      - {label: markedly_low, direction: low,    severity: abnormal,   lt: 75,
+         text: "below the level the NSF panel judged inconsistent with good sleep quality"}
+      - {label: low,          direction: low,    severity: borderline, ge: 75, lt: 85,
+         text: "below the >=85% good-quality threshold"}
+      - {label: normal,       direction: normal, severity: normal,     ge: 85, le: 100,
+         text: "at or above the >=85% good-quality threshold"}
+    applies:
+      - {source: globem,    feature: sleep_efficiency_mean,  from_unit: percent, factor: 1.0}
+      - {source: hrv,       feature: sleep_efficiency_mean,  from_unit: percent, factor: 1.0}
+      - {source: hrv_daily, feature: diary_sleep_efficiency, from_unit: fraction, factor: 100.0}
+    caveats:
+      - id: low_discrimination
+        applies_to: [globem, hrv, hrv_daily]
+        text: >-
+          Measured yield: almost every record clears 85% (see
+          output/clinical_yield.json). Device- and diary-derived efficiency runs
+          high relative to PSG because time in bed is inferred from inactivity,
+          which truncates quiet wakefulness. The anchor is retained BECAUSE its
+          usual verdict is "normal" -- that is the directionally symmetric evidence
+          T3.4 exists to supply -- but an abnormal verdict here is the informative
+          one and a normal verdict carries little.
+      - id: asymmetric_band
+        applies_to: [globem, hrv, hrv_daily]
+        text: >-
+          nsf_quality_2017 sets the "not good" edge at <=74% for adults 26-64 but
+          <=64% for young adults 18-25. The wider (26-64) edge is used, so the
+          markedly_low band is conservative for the college cohorts. Stated rather
+          than split, because none of the three datasets carries a usable age field
+          per record (see T3.3).
+
+  sleep_latency_min:
+    quantity: "Sleep onset latency"
+    unit: min
+    population: "adults 18-64"
+    normal_statement: "30 minutes or less, with 15 minutes or less optimal"
+    sources: [nsf_quality_2017]
+    bands:
+      - {label: normal,        direction: normal, severity: normal,     le: 15,
+         text: "within the <=15 min the NSF panel rated optimal"}
+      - {label: normal_upper,  direction: normal, severity: normal,     gt: 15, le: 30,
+         text: "within the 16-30 min range the NSF panel also rated good"}
+      - {label: high,          direction: high,   severity: borderline, gt: 30, le: 45,
+         text: "beyond the 30 min good-quality range, below the poor-quality edge"}
+      - {label: markedly_high, direction: high,   severity: abnormal,   gt: 45,
+         text: "in the 46-60 min / >60 min range the NSF panel rated poor"}
+    applies:
+      - {source: hrv,       feature: sleep_latency_min_mean, from_unit: min, factor: 1.0}
+      - {source: hrv_daily, feature: diary_sleep_latency,    from_unit: h,   factor: 60.0}
+    caveats:
+      - id: no_low_band
+        applies_to: [hrv, hrv_daily]
+        text: >-
+          There is no low band. A short latency is not a pathology in this guidance,
+          and inventing a "too fast to fall asleep" band (the sleep-pressure reading)
+          would be a distributional judgement with no citation behind it. Values
+          near zero classify as normal, which is what the source supports.
+      - id: self_report
+        applies_to: [hrv, hrv_daily]
+        text: >-
+          Diary self-report. Subjective latency is known to diverge from PSG latency
+          in both directions.
+
+  waso_min:
+    quantity: "Wake after sleep onset"
+    unit: min
+    population: "adults 18-64"
+    normal_statement: "20 minutes or less"
+    sources: [nsf_quality_2017]
+    bands:
+      - {label: normal,        direction: normal, severity: normal,     le: 20,
+         text: "within the <=20 min the NSF panel rated as good sleep quality"}
+      - {label: high,          direction: high,   severity: borderline, gt: 20, lt: 41,
+         text: "above the <=20 min good-quality threshold"}
+      - {label: markedly_high, direction: high,   severity: abnormal,   ge: 41,
+         text: ">=41 min, which the NSF panel rated as not indicating good sleep quality for this age band"}
+    applies:
+      - {source: globem,    feature: wake_after_sleep_min_mean, from_unit: min, factor: 1.0}
+      - {source: hrv,       feature: waso_min_mean,             from_unit: min, factor: 1.0}
+      - {source: hrv_daily, feature: diary_waso,                from_unit: min, factor: 1.0}
+    caveats:
+      - id: majority_abnormal_on_globem
+        applies_to: [globem]
+        text: >-
+          WATCH THIS ONE. Measured yield on GLOBEM is 36.2% normal, 54.7% high,
+          9.1% markedly_high -- the anchor calls the majority of weeks abnormal in
+          a cohort that is roughly half HRS 0. The band is NOT adjusted for that:
+          moving a cut because of the observed distribution is the circularity this
+          catalog exists to prevent. But it makes this the single anchor most likely
+          to push LLM-1 toward pathology, which is the exact failure mode section 0
+          of the tracker is chasing. Two contributing facts: GLOBEM WASO is a
+          device estimate, not PSG, and the NSF's <=20 min WASO edge and its >=85%
+          efficiency edge are not calibrated against each other (the same weeks are
+          99.0% normal on efficiency). Report this anchor's contribution separately
+          in T7.4.
+      - id: b6_repaired
+        applies_to: [hrv]
+        text: >-
+          waso_min_mean reaches this anchor only after the B6 repair (published /60,
+          see feature_contracts.yaml). Pre-repair, median 423 min would have been
+          rendered as 7 hours of mid-sleep wakefulness. Any pipeline that anchors
+          this feature MUST read output/panel_validated.parquet, never panel.parquet.
+
+  resting_hr_bpm:
+    quantity: "Resting heart rate"
+    unit: bpm
+    population: "most adults"
+    normal_statement: "60 to 100 beats per minute"
+    sources: [aha_heart_rate]
+    bands:
+      - {label: low,    direction: low,    severity: borderline, lt: 60,
+         text: "below the 60-100 bpm normal range; common and usually benign in fit adults"}
+      - {label: normal, direction: normal, severity: normal,     ge: 60, le: 100,
+         text: "within the 60-100 bpm normal range"}
+      - {label: high,   direction: high,   severity: borderline, gt: 100,
+         text: "above the 60-100 bpm normal range"}
+    applies:
+      - {source: hrv, feature: HR_mean, from_unit: bpm, factor: 1.0}
+    caveats:
+      - id: not_strictly_resting
+        applies_to: [hrv]
+        text: >-
+          HR_mean averages every retained 5-minute slice across the 28-day study,
+          waking hours included -- not a standardised resting measurement. The
+          sensor filter (missingness_score <= 0.35) selects still periods, which
+          pushes it toward resting, but it is not the same protocol. The 60-100
+          band is wide enough that this mostly does not change the verdict; the
+          low band in particular should not be read as bradycardia.
+      - id: low_band_is_not_pathology
+        applies_to: [hrv]
+        text: >-
+          AHA notes athletes may rest as low as 40 bpm and that lower is generally
+          better. The low band is marked borderline, never abnormal, and must not
+          be rendered as a deficit.
+
+# ---------------------------------------------------------------------------
+# descriptive -- a published reference exists, but condition (4) fails: the
+# dataset does not measure what the citation measured. These carry the number
+# and the reference for context and are BARRED from a normal/abnormal verdict.
+# ---------------------------------------------------------------------------
+descriptive:
+
+  hrv_time_domain:
+    applies:
+      - {source: hrv, feature: rmssd_mean, reference: "42 (SD 15) ms, reported range 19-75 ms", sources: [nunan_2010]}
+      - {source: hrv, feature: sdnn_mean,  reference: "50 (SD 16) ms, reported range 32-93 ms", sources: [nunan_2010]}
+      - {source: hrv, feature: pnn50_mean, reference: null, sources: [shaffer_ginsberg_2017]}
+    verdict_allowed: false
+    why: >-
+      Three independent reasons, any one of which is sufficient (T3.3):
+
+      1. EPOCH LENGTH. shaffer_ginsberg_2017 states it is "inappropriate to compare
+         metrics like SDNN when they are calculated from epochs of different length."
+         task_force_1996's familiar bands are 24-hour; these values are means over
+         5-minute slices. See sources.task_force_1996.why_not.
+
+      2. AGE. Time-domain HRV falls with age, and nunan_2010 pools adults across a
+         wide age span. The HRV cohort is young (n=49, age 21-43, median 27,
+         HRV/data/survey.csv), so it should sit above a pooled-adult norm on
+         demography alone. Age exists for this cohort only; GLOBEM and CED carry no
+         per-record age, so an age-adjusted band could not be applied uniformly even
+         if one were adopted.
+
+      3. SELECTION. sensor_hrv_filtered.csv retains only slices with
+         missingness_score <= 0.35 -- movement-free periods, because that is what
+         HRV analysis requires. HRV measured during stillness is higher than an
+         unselected average. This is the same filter that produced B7's 29 steps/day;
+         the difference is that B7 made the value absurd while this one leaves it
+         plausible, which is more dangerous, not less.
+
+      Measured consequence: median rmssd_mean is 77.3 ms against nunan_2010's 42 ms,
+      and over half the cohort sits above the top of its reported 19-75 ms range. A
+      severity band would therefore announce "above normal" for most of a healthy
+      young cohort -- confident clinical prose about a protocol mismatch. Exactly the
+      failure mode of B7, and exactly what section 0 of the tracker is trying to stop.
+
+      These features keep FULL eligibility for personal-baseline and cohort anchors.
+      Both are unit-free and computed within the HRV dataset, so the age skew and the
+      stillness selection are shared by every participant and cancel.
+
+  lf_hf_ratio:
+    applies:
+      - {source: hrv, feature: lf_hf_mean, reference: null, sources: [shaffer_ginsberg_2017]}
+    verdict_allowed: false
+    why: >-
+      No clinical band is shipped because the quantity's meaning is itself disputed.
+      The LF/HF "sympathovagal balance" interpretation rests on assumptions about LF
+      being a sympathetic index that are not supported; there is no normative range
+      that would survive the traceability requirement in T3.2. Personal-baseline and
+      cohort anchors only.
+
+# ---------------------------------------------------------------------------
+# no_clinical_anchor -- the reason, per feature, for everything else in the
+# panel. Recorded so that "no anchor" is an auditable decision rather than an
+# omission. Personal-baseline and cohort anchors remain available to all of them.
+# ---------------------------------------------------------------------------
+no_clinical_anchor:
+
+  no_published_norm:
+    why: >-
+      Behavioural phone-sensing quantities. No clinical body publishes a
+      recommended range for screen minutes, unlock counts, Bluetooth device
+      counts, time at home or conversation duration, and a range invented from
+      these cohorts would be circular.
+    features:
+      - {source: globem, feature: screen_total_min_mean}
+      - {source: globem, feature: screen_total_min_std}
+      - {source: globem, feature: screen_night_min_mean}
+      - {source: globem, feature: screen_night_min_std}
+      - {source: globem, feature: screen_unlocks_mean}
+      - {source: globem, feature: screen_unlocks_std}
+      - {source: globem, feature: bt_unique_devices_mean}
+      - {source: globem, feature: bt_unique_devices_std}
+      - {source: globem, feature: home_time_min_mean}
+      - {source: ced,    feature: loc_home_dur}
+      - {source: ced,    feature: unlock_duration_daily}
+      - {source: ced,    feature: audio_convo_duration_daily}
+      - {source: ced,    feature: call_out_num_daily}
+
+  variability_no_cutoff:
+    why: >-
+      Night-to-night variability in sleep timing and duration is an established
+      construct (sleep regularity) and predicts outcomes, but no consensus body
+      publishes a threshold in minutes of SD. Carrying one would mean inventing the
+      edge. Personal-baseline and cohort anchors are the right instruments here and
+      both are available.
+    features:
+      - {source: globem, feature: sleep_duration_min_std}
+      - {source: globem, feature: bedtime_min_std}
+      - {source: hrv,    feature: sleep_duration_min_std}
+      - {source: hrv,    feature: bedtime_min_std}
+
+  timing_axis_not_clinical:
+    why: >-
+      Bedtime is on the min_since_prev_midnight axis resolved in T2.4. Chronotype
+      guidance does not supply a healthy/unhealthy clock time for adults, and the
+      axis makes a naive band actively dangerous: 1516 is 01:16, not 25 hours.
+      The axis note from T2.4 must reach the glossary verbatim (T6.3).
+    features:
+      - {source: globem, feature: bedtime_min_mean}
+      - {source: hrv,    feature: bedtime_min_mean}
+
+  time_in_bed_not_a_target:
+    why: >-
+      Time in bed has no recommended range of its own; the guidance is about sleep
+      obtained (sleep_duration_h) and about the fraction of it spent asleep
+      (sleep_efficiency_pct). Both already anchor. Banding TIB as well would
+      double-count the same night through a third judgement.
+    features:
+      - {source: hrv_daily, feature: diary_in_bed_duration}
+
+  barred_by_contract:
+    why: >-
+      feature_contracts.yaml sets clinical_eligible: false. Repeated here so this
+      file alone answers "why is there no anchor".
+    features:
+      - {source: globem, feature: screen_nocturnal_frac_mean,
+         detail: "declared 0-1 fraction reaching 1527; ICC 0.01. No stable level to anchor."}
+      - {source: hrv,    feature: steps_daily_mean,
+         detail: "B7 -- 29 steps/day from a ~14% sensor duty cycle plus a stillness filter. Quarantined."}
+      - {source: hrv,    feature: steps_daily_std,     detail: "B7."}
+      - {source: hrv,    feature: calories_daily_mean, detail: "B7 -- 1.08 kcal/day. Quarantined."}
+
+  activity_anchor_unavailable:
+    why: >-
+      TRACKER CORRECTION, and the one gap worth stating loudly. T3.2 lists
+      "Paluch 2022 / WHO for steps" as a citation to ship. NO FEATURE IN SCOPE CAN
+      CARRY IT. HRV's step count is quarantined by B7. CED's act_walking_daily is
+      walking SECONDS (T2.4), not a step count, so step-count guidance does not
+      transfer to it -- and WHO's moderate-to-vigorous minutes guidance does not
+      either, because walking detected by an accelerometer is not evidence of
+      moderate intensity. GLOBEM and LifeSnaps carry no activity feature in the
+      panel at all. Physical activity therefore has NO clinical anchor anywhere in
+      this phase. It is the largest hole in the catalog and belongs in the writeup
+      as a limitation, not in a citation list.
+    features:
+      - {source: ced, feature: act_walking_daily}

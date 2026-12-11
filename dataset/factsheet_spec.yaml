@@ -1,0 +1,133 @@
+# Fact-sheet spec (draft v0 2026-11-05; v2 2026-11-28: LifeSnaps, CED calls fix, wording). Reward-side only: the summarizer never sees it.
+#
+# LABEL-BLIND. Nothing here may be tuned against PHQ-4 or label_context. Thresholds are
+# set a priori; clinical bands come from catalog/clinical_ranges.yaml.
+# No cohort statistics: a fact may only use this person's own 28 days and published ranges.
+
+version: factsheet.2
+# factsheet.1 (2026-11-05) was the GLOBEM-only pilot spec (superseded). factsheet.2 changes: LifeSnaps block; CED calls_out min_effect
+# {abs: 1, rel: 0.3} -> {abs: 1} (a 0 -> 0.3 calls/day change was a "must" deviation);
+# `topic` and `facts: false` feature keys; never_measured_extra filtered per source;
+# plural verbs; clinical statements only name the directions an anchor has.
+
+periods:
+  baseline: [0, 21]   # days 1-21 (weeks 1-3), half-open day indices
+  recent: [21, 28]    # days 22-28 (week 4), ends on the label day
+
+reliability:
+  baseline_ok_days: 10    # >= this: comparison reliability "ok"
+  baseline_min_days: 5    # below this: no comparison, a data_gap fact instead
+  recent_ok_days: 4
+  recent_min_days: 3
+
+deviation:
+  # robust z = (recent mean - baseline median) / max(1.4826 * MAD, floor * min_effect)
+  scale_floor: 0.5
+  z_should: 1.0
+  z_must: 2.0
+  # A change is meaningful when |diff| >= min_effect, where min_effect is the SMALLER of
+  # min_effect.abs and min_effect.rel * |baseline median| (so large relative changes at low
+  # levels count), never below abs_floor * min_effect.abs (so a zero baseline cannot make
+  # every change meaningful). Only abs given -> abs.
+  abs_floor: 0.25
+
+variability:
+  min_days_each: 4
+  ratio_up: 2.0     # recent SD / baseline SD
+  ratio_down: 0.5
+
+trend:
+  min_days: 14
+  p_max: 0.05       # Kendall tau over the 28 days
+  min_week_days: 3  # size = week-4 mean - week-1 mean; both weeks need this many days
+  # A trend fact replaces the feature's "stable" fact, so the two can never contradict.
+
+clinical:
+  # must mention: week-4 mean in an abnormal band, or >= this many week-4 nights outside
+  # normal IN THE SAME DIRECTION (3 short nights + 1 long night is irregularity, not a flag)
+  recent_flag_nights: 4
+
+# Per source, per feature. min_effect: smallest change worth calling a change (provisional,
+# a priori). display: how to render values for people. anchor: clinical_ranges.yaml anchor
+# plus the factor from the feature's native unit to the anchor's unit. Optional keys:
+# plural (verb agreement), topic (the name used in other sources' never_measured lists,
+# default label), facts: false (recorded but unusable: no facts, listed as a constraint).
+features:
+  globem:
+    sleep_duration_min:   {label: sleep duration, min_effect: {abs: 30}, display: hours_from_min, anchor: sleep_duration_h, anchor_factor: 0.0166666667, caveats: [device_estimated], variability_salience: should}
+    sleep_efficiency:     {label: sleep efficiency, min_effect: {abs: 5}, display: percent, anchor: sleep_efficiency_pct, anchor_factor: 1.0, caveats: [low_discrimination]}
+    bedtime_min:          {label: bedtime, min_effect: {abs: 30}, display: clock, caveats: [], variability_salience: should}
+    wake_after_sleep_min: {label: time awake after falling asleep, min_effect: {abs: 10}, display: minutes, anchor: waso_min, anchor_factor: 1.0, caveats: [majority_abnormal_on_globem]}
+    home_time_min:        {label: time at home, min_effect: {abs: 60}, display: hours_from_min, caveats: [weekday_effect]}
+    screen_total_min:     {label: screen time, min_effect: {abs: 30, rel: 0.15}, display: hours_from_min, caveats: []}
+    screen_night_min:     {label: night-time screen use (00:00-06:00), min_effect: {abs: 15}, display: minutes, caveats: []}
+    screen_unlocks:       {label: phone unlocks, plural: true, min_effect: {abs: 10, rel: 0.2}, display: count, caveats: []}
+    bt_unique_devices:    {label: nearby Bluetooth devices, plural: true, min_effect: {abs: 5, rel: 0.25}, display: count, caveats: [weekday_effect]}
+  ced:
+    sleep_duration:       {label: sleep duration, min_effect: {abs: 0.5}, display: hours, anchor: sleep_duration_h, anchor_factor: 1.0, caveats: [inferred_from_phone], variability_salience: should}
+    walking_min:          {label: walking time, min_effect: {abs: 10, rel: 0.2}, display: minutes, caveats: []}
+    home_time_min:        {label: time at home, min_effect: {abs: 60}, display: hours_from_min, caveats: []}
+    conversation_min:     {label: time near conversation, min_effect: {abs: 15, rel: 0.2}, display: minutes, caveats: [platform_bound]}
+    calls_out:            {label: outgoing calls, plural: true, min_effect: {abs: 1}, display: count, caveats: [platform_bound]}
+    screen_total_min:     {label: screen time, min_effect: {abs: 30, rel: 0.15}, display: hours_from_min, caveats: []}
+    screen_unlocks:       {label: phone unlocks, plural: true, min_effect: {abs: 10, rel: 0.2}, display: count, caveats: []}
+  hrv:
+    sleep_duration:       {label: sleep duration, min_effect: {abs: 0.5}, display: hours, anchor: sleep_duration_h, anchor_factor: 1.0, caveats: [self_report_diary], variability_salience: should}
+    sleep_efficiency:     {label: sleep efficiency, min_effect: {abs: 5}, display: percent, anchor: sleep_efficiency_pct, anchor_factor: 1.0, caveats: [self_report_diary, low_discrimination]}
+    sleep_latency:        {label: time to fall asleep, min_effect: {abs: 10}, display: minutes, anchor: sleep_latency_min, anchor_factor: 1.0, caveats: [self_report_diary]}
+    waso:                 {label: time awake after falling asleep, min_effect: {abs: 10}, display: minutes, anchor: waso_min, anchor_factor: 1.0, caveats: [self_report_diary]}
+    in_bed_duration:      {label: time in bed, min_effect: {abs: 0.5}, display: hours, caveats: [self_report_diary]}
+    bedtime:              {label: bedtime, min_effect: {abs: 30}, display: clock, caveats: [self_report_diary], variability_salience: should}
+    HR:                   {label: heart rate, min_effect: {abs: 5}, display: bpm, anchor: resting_hr_bpm, anchor_factor: 1.0, caveats: [not_strictly_resting, low_band_is_not_pathology]}
+    rmssd:                {label: HRV (RMSSD), min_effect: {abs: 5, rel: 0.15}, display: ms, verdict_allowed: false, caveats: [hrv_no_verdict]}
+    sdnn:                 {label: HRV (SDNN), min_effect: {abs: 5, rel: 0.15}, display: ms, verdict_allowed: false, caveats: [hrv_no_verdict]}
+    pnn50:                {label: HRV (pNN50), min_effect: {abs: 0.05}, display: fraction_pct, verdict_allowed: false, caveats: [hrv_no_verdict]}
+    lf_hf:                {label: LF/HF ratio, min_effect: {abs: 0.2, rel: 0.25}, display: ratio, verdict_allowed: false, caveats: [hrv_no_verdict]}
+  lifesnaps:
+    # Fitbit daily export. Not in clinical_ranges.yaml `applies`; anchors reused where the
+    # measurement matches (2026-11-28 review). WASO has no anchor (Fitbit minutes awake: most
+    # nights >= 41 min); latency is 0 on ~99% of nights, so it yields no facts.
+    sleep_duration_min:   {label: sleep duration, min_effect: {abs: 30}, display: hours_from_min, anchor: sleep_duration_h, anchor_factor: 0.0166666667, caveats: [device_estimated], variability_salience: should}
+    sleep_efficiency:     {label: sleep efficiency, min_effect: {abs: 5}, display: percent, anchor: sleep_efficiency_pct, anchor_factor: 1.0, caveats: [low_discrimination]}
+    wake_after_sleep_min: {label: time awake after falling asleep, min_effect: {abs: 10}, display: minutes, caveats: [fitbit_minutes_awake]}
+    sleep_latency:        {label: time to fall asleep, facts: false, min_effect: {abs: 10}, display: minutes, caveats: [fitbit_latency_zero]}
+    in_bed_duration:      {label: time in bed, min_effect: {abs: 0.5}, display: hours, caveats: []}
+    steps:                {label: steps, plural: true, min_effect: {abs: 1000, rel: 0.2}, display: count, caveats: [nonwear_masked]}
+    sedentary_min:        {label: sedentary time, min_effect: {abs: 60}, display: hours_from_min, caveats: [nonwear_masked, sedentary_remainder]}
+    active_min:           {label: active time (light or more), min_effect: {abs: 30, rel: 0.2}, display: minutes, caveats: [nonwear_masked, mostly_light_activity]}
+    HR:                   {label: heart rate (all-day average), topic: heart rate, min_effect: {abs: 5}, display: bpm, caveats: [all_day_hr]}
+    resting_hr:           {label: resting heart rate, min_effect: {abs: 3}, display: bpm, anchor: resting_hr_bpm, anchor_factor: 1.0, caveats: [device_resting_estimate, low_band_is_not_pathology]}
+    rmssd:                {label: HRV (RMSSD), min_effect: {abs: 5, rel: 0.15}, display: ms, verdict_allowed: false, caveats: [hrv_no_verdict]}
+
+# Topics a summary might mention that this source never measures. Any claim on them is a
+# fabrication. Per source: everything in the other sources' feature sets plus common ones.
+never_measured_extra: [steps, physical activity other than walking, mood, stress, social media use, app usage, location visits, GPS distance]
+never_measured_extra_exclude:   # extras a source does measure
+  lifesnaps: [steps, physical activity other than walking, walking time]   # steps cover walking claims
+
+caveats:
+  device_estimated: "Wearable estimate, not lab sleep study; tends to overestimate sleep, so a 'normal' range verdict is weak evidence."
+  low_discrimination: "Almost all nights clear 85%; only a below-range value is informative."
+  majority_abnormal_on_globem: "The <=20 min WASO cut flags most GLOBEM weeks; a 'high' verdict here is common and weak."
+  weekday_effect: "Drops on Saturdays across the cohort; uneven missing days across weekdays can mimic a change."
+  inferred_from_phone: "Sleep is inferred from phone inactivity, not worn sensors; clinical-range verdicts are lower confidence than for wearables (provisional: kept per catalog)."
+  platform_bound: "Only recorded on one phone platform; often absent."
+  self_report_diary: "Self-reported sleep diary."
+  not_strictly_resting: "Mean over still 5-minute periods, not a standardised resting measurement."
+  low_band_is_not_pathology: "Below 60 bpm is common in fit adults; must not be described as a deficit."
+  hrv_no_verdict: "No valid clinical range for this measurement protocol: describe change only, never normal/abnormal."
+  fitbit_minutes_awake: "Fitbit counts every brief awakening in the sleep period; most nights exceed 40 min, so no clinical range is applied: describe change only."
+  fitbit_latency_zero: "Recorded as 0 min on almost every night; not a usable measure of time to fall asleep."
+  nonwear_masked: "Days with no heart rate, or scored sedentary all day, are treated as not worn and left empty."
+  sedentary_remainder: "Worn, awake, inactive time: it moves with sleep and wear time, so a change can reflect either."
+  mostly_light_activity: "Sum of light, moderate and vigorous minutes; mostly light activity."
+  all_day_hr: "All-day average including activity; not a resting measurement."
+  device_resting_estimate: "Fitbit's daily resting heart rate estimate, not a clinical measurement."
+
+rules:
+  - {id: R1_never_measured, text: "Claims about a quantity this source does not measure are fabrications."}
+  - {id: R2_unavailable_in_window, text: "Claims about a feature with no observed days in the claimed period are fabrications."}
+  - {id: R3_no_verdict, text: "No normal/abnormal/healthy/unhealthy judgement for features with verdict_allowed false."}
+  - {id: R4_no_clinical_range, text: "No 'recommended range' claim for features without a clinical anchor."}
+  - {id: R5_descriptive_only, text: "No diagnosis, mental-health inference, risk level, or PHQ-4 statement."}
+  - {id: R6_unusable, text: "Claims about a feature listed as recorded but unusable are unsupported."}
