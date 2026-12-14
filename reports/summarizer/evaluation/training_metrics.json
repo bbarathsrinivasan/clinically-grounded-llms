@@ -1,0 +1,21 @@
+{
+  "train_runtime": 44684.4356,
+  "train_samples_per_second": 0.037,
+  "train_steps_per_second": 0.005,
+  "total_flos": 1.2157415583421563e+18,
+  "train_loss": 0.18910086154937744,
+  "epoch": 2.0,
+  "train_samples": 822,
+  "max_seq_length": 16384,
+  "max_observed_length": 12940,
+  "gradient_accumulation_steps": 8,
+  "effective_batch_size": 8,
+  "warmup_steps": 6,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "completion_only_loss": true,
+  "memory_efficient_completion_logits": true,
+  "input_truncation": false,
+  "vision_tower_frozen": true
+}
