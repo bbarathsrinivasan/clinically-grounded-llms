@@ -16,3 +16,4 @@ data/
 runs/
 checkpoints/
 outputs/
+dataset/output/
